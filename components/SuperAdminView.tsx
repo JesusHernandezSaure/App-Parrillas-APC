@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   User, Client, ODT, Post, UserRole, UserPermissions, PostStatus, DEFAULT_PILARES 
 } from '../types';
-import { getDefaultPermissions } from '../services/odtService';
+import { getDefaultPermissions, getOdtCorrectorDisplay, getOdtCorrectorIds } from '../services/odtService';
 import { 
   Crown, Users, Building2, Layers, FileText, Plus, Search, Edit3, Trash2, 
   CheckCircle2, XCircle, ShieldCheck, ShieldAlert, Key, Sparkles, Filter, 
@@ -818,7 +818,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                           <td className="py-3.5 px-4">
                             <div className="text-[11px] space-y-0.5">
                               <div><span className="text-slate-400">CM:</span> <span className="font-semibold text-slate-800">{odt.communityName}</span></div>
-                              <div><span className="text-slate-400">QA:</span> <span className="font-semibold text-slate-800">{odt.correctorName}</span></div>
+                              <div><span className="text-slate-400">QA:</span> <span className="font-semibold text-slate-800">{getOdtCorrectorDisplay(odt)}</span></div>
                               {odt.medicoName && <div><span className="text-slate-400">Médico:</span> <span className="font-semibold text-slate-800">{odt.medicoName}</span></div>}
                             </div>
                           </td>
@@ -2022,6 +2022,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
           o.communityId === offboardingUser.id || 
           o.disenadorId === offboardingUser.id || 
           o.correctorId === offboardingUser.id || 
+          getOdtCorrectorIds(o).includes(offboardingUser.id) || 
           o.medicoId === offboardingUser.id || 
           o.editorAvId === offboardingUser.id
         );

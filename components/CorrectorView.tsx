@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Post, ODT, Client, User } from '../types';
 import { CheckSquare, CheckCircle2, AlertTriangle, ExternalLink, ShieldCheck, Clock, Layers, Sparkles, Filter, UserCheck, Eye, Edit3, Copy, Check, ChevronDown, ChevronUp, Film, Image } from 'lucide-react';
 import { RichTextDisplay } from './RichTextDisplay';
+import { isCorrectorAssignedToOdt, getOdtCorrectorIds, getOdtCorrectorDisplay } from '../services/odtService';
 
 interface CorrectorViewProps {
   posts: Post[];
@@ -35,13 +36,10 @@ export const CorrectorView: React.FC<CorrectorViewProps> = ({
 
   // Parrillas donde el usuario actual está explícitamente asignado como corrector
   const assignedOdts = useMemo(() => {
-    return odts.filter(o => 
-      o.correctorId === currentUser.id ||
-      (o.correctorName && o.correctorName.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
-    );
+    return odts.filter(o => isCorrectorAssignedToOdt(o, currentUser));
   }, [odts, currentUser]);
 
-  // Función de verificación de asignación estricta
+  // Función de verificación de asignación estricta (soporta múltiples correctores por ODT)
   const isPostAssignedToUser = (post: Post) => {
     // Si el usuario es supervisor/admin y eligió ver todo el equipo
     if (isSupervisorOrAdmin && viewScope === 'all') return true;
@@ -49,14 +47,11 @@ export const CorrectorView: React.FC<CorrectorViewProps> = ({
     // Asignación directa en el post
     if (post.responsableActualId && post.responsableActualId === currentUser.id) return true;
 
-    // Asignación por la ODT del post
+    // Asignación por la ODT del post (soporta 1 o múltiples correctores)
     const odt = odts.find(o => o.id === post.odtId);
     if (!odt) return false;
 
-    return (
-      odt.correctorId === currentUser.id ||
-      (odt.correctorName && odt.correctorName.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
-    );
+    return isCorrectorAssignedToOdt(odt, currentUser);
   };
 
   // Cola 1: Corrección de Copy
@@ -288,6 +283,11 @@ export const CorrectorView: React.FC<CorrectorViewProps> = ({
                       <span className="text-xs text-slate-500">
                         ODT: {odt?.numeroODT}
                       </span>
+                      {odt && getOdtCorrectorIds(odt).length > 1 && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold border border-purple-200">
+                          QA compartido: {getOdtCorrectorDisplay(odt)}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -420,6 +420,11 @@ export const CorrectorView: React.FC<CorrectorViewProps> = ({
                       <span className="text-xs text-slate-500">
                         Entregado por: {post.responsableActualName || 'Producción'}
                       </span>
+                      {odt && getOdtCorrectorIds(odt).length > 1 && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold border border-purple-200">
+                          QA compartido: {getOdtCorrectorDisplay(odt)}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">

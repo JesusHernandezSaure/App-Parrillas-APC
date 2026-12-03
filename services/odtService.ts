@@ -652,3 +652,43 @@ export function createParrillaApproval(
     cambiosPorPost: cambiosPorPost && cambiosPorPost.length > 0 ? cambiosPorPost : undefined
   };
 }
+
+// Resuelve los IDs de correctores asignados a una ODT (soporta esquema múltiple y legado)
+export function getOdtCorrectorIds(odt?: ODT | null): string[] {
+  if (!odt) return [];
+  if (Array.isArray(odt.correctorIds) && odt.correctorIds.length > 0) {
+    return Array.from(new Set(odt.correctorIds.filter(Boolean)));
+  }
+  return odt.correctorId ? [odt.correctorId] : [];
+}
+
+// Resuelve los nombres de correctores asignados a una ODT
+export function getOdtCorrectorNames(odt?: ODT | null): string[] {
+  if (!odt) return [];
+  if (Array.isArray(odt.correctorNames) && odt.correctorNames.length > 0) {
+    return odt.correctorNames.filter(Boolean);
+  }
+  if (odt.correctorName && odt.correctorName !== 'Sin Asignar') {
+    return odt.correctorName.split(',').map(n => n.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+// Texto legible con el/los corrector(es) asignados a una ODT
+export function getOdtCorrectorDisplay(odt?: ODT | null): string {
+  const names = getOdtCorrectorNames(odt);
+  if (names.length > 0) return names.join(', ');
+  return odt?.correctorName || 'Corrector';
+}
+
+// Verifica si un usuario está asignado como corrector en una ODT
+export function isCorrectorAssignedToOdt(odt: ODT | undefined | null, user: Pick<User, 'id' | 'name'>): boolean {
+  if (!odt) return false;
+  const ids = getOdtCorrectorIds(odt);
+  if (ids.includes(user.id)) return true;
+
+  const userNameNorm = user.name.trim().toLowerCase();
+  const names = getOdtCorrectorNames(odt);
+  return names.some(n => n.trim().toLowerCase() === userNameNorm);
+}
+

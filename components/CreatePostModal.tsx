@@ -3,6 +3,7 @@ import { Post, ODT, MaterialType, PostDimensions, PriorityLevel, User, DEFAULT_P
 import { Sparkles, X, Plus, ExternalLink, Send, Calendar, Clock, Layers, AlertCircle, Palette } from 'lucide-react';
 import { RichTextEditor, RichTextEditorHandle } from './RichTextEditor';
 import { InteractiveCalendarPicker, getPilarColor } from './InteractiveCalendarPicker';
+import { getOdtCorrectorIds, getOdtCorrectorDisplay } from '../services/odtService';
 
 interface CreatePostModalProps {
   odt: ODT;
@@ -142,8 +143,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       } else {
         initialStatus = 'Corrección de Copy';
         area = 'Corrección';
-        respId = odt?.correctorId || '';
-        respName = odt?.correctorName || 'Corrector';
+        const corrIds = getOdtCorrectorIds(odt);
+        respId = corrIds.length === 1 ? corrIds[0] : '';
+        respName = getOdtCorrectorDisplay(odt);
       }
     }
 

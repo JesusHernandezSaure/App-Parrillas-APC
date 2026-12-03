@@ -83,6 +83,8 @@ export interface ODT {
   communityName: string;
   correctorId: string;
   correctorName: string;
+  correctorIds?: string[]; // Múltiples correctores asignados a la ODT
+  correctorNames?: string[]; // Nombres de los correctores asignados
   medicoId?: string;
   medicoName?: string;
   disenadorId?: string;

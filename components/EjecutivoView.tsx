@@ -14,6 +14,7 @@ import { RichTextDisplay, stripHtml } from './RichTextDisplay';
 import { PostContentFourPanels } from './PostContentFourPanels';
 import { getPilarColor } from './InteractiveCalendarPicker';
 import { ResolveObservationModal } from './ResolveObservationModal';
+import { getOdtCorrectorDisplay } from '../services/odtService';
 
 export type Level3StageKey = 'all' | 'copy' | 'correction' | 'waiting_exec' | 'with_client' | 'production' | 'ready_publish' | 'published' | 'delayed';
 
@@ -1548,7 +1549,7 @@ export const EjecutivoView: React.FC<EjecutivoViewProps> = ({
                 CM: {activeOdt.communityName}
               </span>
               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
-                Corrector: {activeOdt.correctorName}
+                Corrector(es): {getOdtCorrectorDisplay(activeOdt)}
               </span>
               {activeOdt.requiereMedico && (
                 <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-medium">

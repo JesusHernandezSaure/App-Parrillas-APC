@@ -4,7 +4,8 @@ import {
   loadInitialData, getStoredUsers, getStoredClients, saveStoredClients, 
   getStoredOdts, saveStoredOdts, getStoredPosts, saveStoredPosts,
   getNowTimestamp, createIntervention, createApproval, isAudioVisual,
-  createParrillaApproval, saveStoredUsers, duplicatePost, recyclePost
+  createParrillaApproval, saveStoredUsers, duplicatePost, recyclePost,
+  getOdtCorrectorIds, getOdtCorrectorNames, getOdtCorrectorDisplay
 } from './services/odtService';
 import { Navbar } from './components/Navbar';
 import { EjecutivoView } from './components/EjecutivoView';
@@ -464,7 +465,22 @@ export const App: React.FC = () => {
         const patch: Partial<ODT> = {};
         if (o.communityId === userId) { patch.communityId = reassignee.id; patch.communityName = reassignee.name; isChanged = true; }
         if (o.disenadorId === userId) { patch.disenadorId = reassignee.id; patch.disenadorName = reassignee.name; isChanged = true; }
-        if (o.correctorId === userId) { patch.correctorId = reassignee.id; patch.correctorName = reassignee.name; isChanged = true; }
+        const corrIds = getOdtCorrectorIds(o);
+        if (corrIds.includes(userId)) {
+          const nextIds = Array.from(new Set(corrIds.map(id => id === userId ? reassignee.id : id)));
+          const nextNames = nextIds.map(id => {
+            if (id === reassignee.id) return reassignee.name;
+            const foundUser = users.find(u => u.id === id);
+            if (foundUser) return foundUser.name;
+            const idx = corrIds.indexOf(id);
+            return getOdtCorrectorNames(o)[idx] || 'Corrector';
+          });
+          patch.correctorIds = nextIds;
+          patch.correctorNames = nextNames;
+          patch.correctorId = nextIds[0] || reassignee.id;
+          patch.correctorName = nextNames.join(', ') || reassignee.name;
+          isChanged = true;
+        }
         if (o.medicoId === userId) { patch.medicoId = reassignee.id; patch.medicoName = reassignee.name; isChanged = true; }
         if (o.editorAvId === userId) { patch.editorAvId = reassignee.id; patch.editorAvName = reassignee.name; isChanged = true; }
         
@@ -495,7 +511,7 @@ export const App: React.FC = () => {
 
       // ODTs asociadas
       const updatedOdts = odts.filter(o => {
-        const isOwner = o.communityId === userId || o.disenadorId === userId || o.correctorId === userId || o.medicoId === userId || o.editorAvId === userId;
+        const isOwner = o.communityId === userId || o.disenadorId === userId || getOdtCorrectorIds(o).includes(userId) || o.medicoId === userId || o.editorAvId === userId;
         return !isOwner;
       });
       updateOdtsState(updatedOdts);
@@ -526,7 +542,21 @@ export const App: React.FC = () => {
         const patch: Partial<ODT> = {};
         if (o.communityId === userId) { patch.communityId = ''; patch.communityName = 'Sin Asignar'; isChanged = true; }
         if (o.disenadorId === userId) { patch.disenadorId = ''; patch.disenadorName = 'Sin Asignar'; isChanged = true; }
-        if (o.correctorId === userId) { patch.correctorId = ''; patch.correctorName = 'Sin Asignar'; isChanged = true; }
+        const corrIds = getOdtCorrectorIds(o);
+        if (corrIds.includes(userId)) {
+          const remainingIds = corrIds.filter(id => id !== userId);
+          const remainingNames = remainingIds.map(id => {
+            const foundUser = users.find(u => u.id === id);
+            if (foundUser) return foundUser.name;
+            const idx = corrIds.indexOf(id);
+            return getOdtCorrectorNames(o)[idx] || 'Corrector';
+          });
+          patch.correctorIds = remainingIds;
+          patch.correctorNames = remainingNames;
+          patch.correctorId = remainingIds[0] || '';
+          patch.correctorName = remainingNames.length > 0 ? remainingNames.join(', ') : 'Sin Asignar';
+          isChanged = true;
+        }
         if (o.medicoId === userId) { patch.medicoId = ''; patch.medicoName = 'Sin Asignar'; isChanged = true; }
         if (o.editorAvId === userId) { patch.editorAvId = ''; patch.editorAvName = 'Sin Asignar'; isChanged = true; }
         
@@ -575,6 +605,32 @@ export const App: React.FC = () => {
     const exists = odts.some(o => o.id === odt.id);
     const updated = exists ? odts.map(o => o.id === odt.id ? odt : o) : [odt, ...odts];
     updateOdtsState(updated);
+
+    // Sincronizar posts actualmente en Corrección si cambió el equipo de correctores de la ODT
+    if (exists) {
+      const corrIds = getOdtCorrectorIds(odt);
+      const nextCorrRespId = corrIds.length === 1 ? corrIds[0] : '';
+      const nextCorrRespName = getOdtCorrectorDisplay(odt);
+      let hasPostChanges = false;
+      const updatedPosts = posts.map(p => {
+        if (
+          p.odtId === odt.id &&
+          (p.estado === 'Corrección de Copy' || p.estado === 'Corrección Material') &&
+          (p.responsableActualId !== nextCorrRespId || p.responsableActualName !== nextCorrRespName)
+        ) {
+          hasPostChanges = true;
+          return {
+            ...p,
+            responsableActualId: nextCorrRespId,
+            responsableActualName: nextCorrRespName
+          };
+        }
+        return p;
+      });
+      if (hasPostChanges) {
+        updatePostsState(updatedPosts);
+      }
+    }
   };
 
   const handleDeleteOdt = (odtId: string) => {
@@ -599,13 +655,15 @@ export const App: React.FC = () => {
     if (post.estado === 'Borrador' || post.estado === 'En Community') {
       nextStatus = odt?.requiereMedico ? 'Revisión Médica' : 'Corrección de Copy';
       nextArea = odt?.requiereMedico ? 'Médico' : 'Corrección';
-      nextRespName = odt?.requiereMedico ? (odt.medicoName || 'Médico') : (odt?.correctorName || 'Corrector');
-      nextRespId = odt?.requiereMedico ? (odt.medicoId || '') : (odt?.correctorId || '');
+      const corrIds = getOdtCorrectorIds(odt);
+      nextRespName = odt?.requiereMedico ? (odt.medicoName || 'Médico') : getOdtCorrectorDisplay(odt);
+      nextRespId = odt?.requiereMedico ? (odt.medicoId || '') : (corrIds.length === 1 ? corrIds[0] : '');
     } else if (post.estado === 'Revisión Médica') {
       nextStatus = 'Corrección de Copy';
       nextArea = 'Corrección';
-      nextRespName = odt?.correctorName || 'Corrector';
-      nextRespId = odt?.correctorId || '';
+      const corrIds = getOdtCorrectorIds(odt);
+      nextRespName = getOdtCorrectorDisplay(odt);
+      nextRespId = corrIds.length === 1 ? corrIds[0] : '';
     } else if (post.estado === 'Corrección de Copy' || post.estado === 'Ajustes de Copy') {
       nextStatus = 'Aprobación Copy Cliente';
       nextArea = 'Cliente';
@@ -636,8 +694,9 @@ export const App: React.FC = () => {
     } else if (post.estado === 'Producción Arte' || post.estado === 'Producción Audio/Video') {
       nextStatus = 'Corrección Material';
       nextArea = 'Corrección';
-      nextRespName = odt?.correctorName || 'Corrector';
-      nextRespId = odt?.correctorId || '';
+      const corrIds = getOdtCorrectorIds(odt);
+      nextRespName = getOdtCorrectorDisplay(odt);
+      nextRespId = corrIds.length === 1 ? corrIds[0] : '';
     } else if (post.estado === 'Corrección Material') {
       nextStatus = post.requiereRevisionMedicaMaterial ? 'Revisión Médica Material' : 'Aprobación Interna Final';
       nextArea = post.requiereRevisionMedicaMaterial ? 'Médico' : 'Ejecutivo';
@@ -822,18 +881,22 @@ export const App: React.FC = () => {
   const handleSendToReview = async (post: Post, odt: ODT): Promise<boolean> => {
     const reqMedico = post.requiereRevisionMedica !== undefined ? post.requiereRevisionMedica : odt.requiereMedico;
 
+    const corrIds = getOdtCorrectorIds(odt);
+    const corrDisplayName = getOdtCorrectorDisplay(odt);
+    const corrSingleId = corrIds.length === 1 ? corrIds[0] : '';
+
     let nextStatus: PostStatus = 'Corrección de Copy';
     let nextArea = 'Corrección';
-    let nextRespName = odt.correctorName || 'Corrector';
-    let nextRespId = odt.correctorId || '';
+    let nextRespName = corrDisplayName;
+    let nextRespId = corrSingleId;
     let routingReason = 'Community completó el copy y envió a revisión';
 
     // Retorno inteligente: si los cambios fueron pedidos por Corrector, regresa directo a Corrección
     if (post.solicitadoPorRole === 'Corrector') {
       nextStatus = 'Corrección de Copy';
       nextArea = 'Corrección';
-      nextRespName = odt.correctorName || post.solicitadoPorName || 'Corrector';
-      nextRespId = odt.correctorId || post.solicitadoPorUserId || '';
+      nextRespName = corrIds.length > 0 ? corrDisplayName : (post.solicitadoPorName || 'Corrector');
+      nextRespId = corrIds.length > 0 ? corrSingleId : (post.solicitadoPorUserId || '');
       routingReason = `Community ajustó el copy según lo solicitado por Corrección (${post.solicitadoPorName || 'Corrector'}) y devolvió la pieza para su revisión directa.`;
     }
     // Si los cambios fueron pedidos por Médico, regresa directo a Médico
@@ -857,8 +920,8 @@ export const App: React.FC = () => {
       } else {
         nextStatus = 'Corrección de Copy';
         nextArea = 'Corrección';
-        nextRespName = odt.correctorName || 'Corrector';
-        nextRespId = odt.correctorId || '';
+        nextRespName = corrDisplayName;
+        nextRespId = corrSingleId;
         routingReason = post.solicitadoPorRole === 'Cliente'
           ? 'Reinicio de ciclo completo tras solicitud de cambios del Cliente: enviado a corrección de estilo.'
           : 'Community completó el copy y envió a corrección de estilo.';
@@ -965,8 +1028,9 @@ export const App: React.FC = () => {
       if (isApproved) {
         nextStatus = 'Corrección de Copy';
         nextArea = 'Corrección';
-        nextRespName = odt.correctorName;
-        nextRespId = odt.correctorId;
+        const corrIds = getOdtCorrectorIds(odt);
+        nextRespName = getOdtCorrectorDisplay(odt);
+        nextRespId = corrIds.length === 1 ? corrIds[0] : '';
         patch.solicitadoPorRole = undefined;
         patch.solicitadoPorName = undefined;
         patch.solicitadoPorUserId = undefined;
@@ -1247,8 +1311,8 @@ export const App: React.FC = () => {
         enlaceMaterialFinal: materialUrl,
         estado: nextStatus,
         areaResponsable: 'Corrección',
-        responsableActualName: odt.correctorName,
-        responsableActualId: odt.correctorId,
+        responsableActualName: getOdtCorrectorDisplay(odt),
+        responsableActualId: getOdtCorrectorIds(odt).length === 1 ? getOdtCorrectorIds(odt)[0] : '',
         solicitadoPorRole: undefined,
         solicitadoPorName: undefined,
         solicitadoPorUserId: undefined,
@@ -1414,8 +1478,9 @@ export const App: React.FC = () => {
       if (post.estado === 'Cambios solicitados por Cliente' || post.estado === 'Ajustes de Copy') {
         nextStatus = 'Corrección de Copy';
         nextArea = 'Corrección';
-        nextRespName = targetOdt?.correctorName || 'Corrector';
-        nextRespId = targetOdt?.correctorId || '';
+        const corrIds = getOdtCorrectorIds(targetOdt);
+        nextRespName = getOdtCorrectorDisplay(targetOdt);
+        nextRespId = corrIds.length === 1 ? corrIds[0] : '';
       }
     }
 

@@ -67,6 +67,8 @@
         "communityName": { "type": "string" },
         "correctorId": { "type": "string" },
         "correctorName": { "type": "string" },
+        "correctorIds": { "type": "array" },
+        "correctorNames": { "type": "array" },
         "medicoId": { "type": "string" },
         "medicoName": { "type": "string" },
         "disenadorId": { "type": "string" },
